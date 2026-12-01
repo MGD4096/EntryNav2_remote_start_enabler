@@ -1,77 +1,83 @@
-# REMOTE START ENABLER – odblokowanie zdalnego startu w EntryNav2
+# REMOTE START ENABLER – unlocking remote start on EntryNav2
 
-Mała, samodzielna aplikacja iDrive (PluginApp) dla **EntryNav2 / EntryEVO**, która odblokowuje wyszarzoną pozycję
-**zdalnego startu** w menu klimatyzacji. Powstała z narzędzia diagnostycznego CdsScan po tym, jak na konkretnym aucie
-(F40, EntryEvo ID5 2211) udało się tak uruchomić zdalny start.
+> [!WARNING]
+> **Use at your own risk.** This software patches the code of the running iDrive HMI in memory. It is provided "as is",
+> without any warranty. The author takes no responsibility for any damage to the head unit, the vehicle or any other
+> property, for voided warranties, or for any other consequences of installing or using it. If you are not sure what
+> you are doing, do not use it.
 
-Menu: **ConnectedDrive → REMOTE START**. Można ją mieć zainstalowaną obok GaugeApp i CdsScan — ma inne identyfikatory.
+A small, self-contained iDrive app (PluginApp) for **EntryNav2 / EntryEVO** that unlocks the greyed-out **remote start**
+item in the climate menu. It grew out of the CdsScan diagnostic tool after remote start was successfully enabled this
+way on a specific car (F40, EntryEvo ID5 2211).
 
-## Dlaczego pozycja jest wyszarzona
+Menu: **ConnectedDrive → REMOTE START**. It can be installed alongside GaugeApp and CdsScan — it uses different IDs.
 
-W EntryNav2 menu *Klimatyzacja → Ogrzewanie / wentylacja postojowa* wyszarza zdalny start, gdy sterownik klimatyzacji
-(IHKA) przysyła niezerową wartość *ClimateFunctionAvailability* — a w F-serii prawie zawsze ją przysyła (zawiera stany
-klimatyzacji, nie tylko dostępność). Steruje tym jedna instrukcja w HMI:
+## Why the item is greyed out
+
+In EntryNav2, the *Climate → Parked-car heating / ventilation* menu greys out remote start whenever the climate control
+unit (IHKA) sends a non-zero *ClimateFunctionAvailability* value — and on the F-series it almost always does (the value
+carries climate states, not just availability). This is driven by a single instruction in the HMI:
 
 ```
-CDevCarClimate::onACFrontAvailabilityAndStates():  dla polityki widoku 8:  movne r2,#1
+CDevCarClimate::onACFrontAvailabilityAndStates():  for view policy 8:  movne r2,#1
 ```
 
-czyli „ustaw politykę 8, gdy IHKA wysłała cokolwiek ≠ 0”, a menu wyszarza pozycję, dopóki polityka 8 jest ustawiona.
-Zmiana tego jednego bajtu `0x01` → `0x00` (`movne r2,#0`) sprawia, że polityka 8 nigdy się nie ustawia, więc pozycja
-jest klikalna. Pozostałe polityki zostają nietknięte. Samo kliknięcie obsługuje już wątek HMI (bezpośrednie
-wywołanie z wtyczki wywracało HMI).
+i.e. "set policy 8 if IHKA sent anything ≠ 0", and the menu keeps the item greyed out while policy 8 is set.
+Changing this one byte `0x01` → `0x00` (`movne r2,#0`) means policy 8 is never set, so the item becomes clickable.
+All other policies are left untouched. The click itself is handled by the HMI thread as usual (calling it directly
+from the plugin crashed the HMI).
 
-## Ekran
+## Screen
 
-Trzy wiersze (naciśnięcie = akcja):
+Three rows (press = action):
 
-1. **Stan w aucie** – ustawienie zdalnego startu odczytane z IHKA (tylko odczyt): `WYLACZONY` / `WLACZONY` /
-   `brak w klimatyzacji` / `nieczytelny`. Naciśnięcie = odczytaj ponownie. Odświeża się też sam co 2 s.
-2. **Odblokuj pozycje w menu** – naciśnięcie robi zmianę jednego bajtu w pamięci HMI. Po udanej zmianie:
-   `Odblokowano – otworz menu klimatyzacji`.
-3. **Podpowiedź** – co zrobić dalej.
+1. **State in the car** – the remote start setting read from IHKA (read-only): `OFF` / `ON` /
+   `not in the climate unit` / `cannot read`. Press = read again. It also refreshes by itself every 2 s.
+2. **Un-grey the menu item** – pressing it applies the one-byte change in HMI memory. After a successful change:
+   `Un-greyed - open the climate menu`.
+3. **Hint** – what to do next.
 
-## Jak używać w aucie
+## How to use it in the car
 
-1. Zainstaluj (niżej) i zrób `reboot`.
-2. **ConnectedDrive → REMOTE START**. Wiersz 1 pokaże stan zdalnego startu w IHKA.
-3. Naciśnij **wiersz 2** („Odblokuj pozycje w menu”). Powinno pojawić się „Odblokowano”.
-4. Przełącz raz klimatyzację albo odszranianie tylnej szyby, żeby IHKA wysłała nową wartość i menu się odświeżyło.
-5. Wejdź w **Klimatyzacja → Ogrzewanie / wentylacja postojowa** – pozycja zdalnego startu powinna być aktywna.
-   Kliknij ją normalnie i włącz zdalny start.
-6. Ustawienie „wł.” jest zapisywane w IHKA, więc zostaje też po restarcie. Samo odblokowanie menu jest tylko w RAM i
-   znika po restarcie iDrive — do zmiany ustawienia po restarcie trzeba je powtórzyć (wiersz 2).
+1. Install (see below) and `reboot`.
+2. **ConnectedDrive → REMOTE START**. Row 1 shows the remote start state in IHKA.
+3. Press **row 2** ("Un-grey the menu item"). "Un-greyed" should appear.
+4. Toggle the air conditioning or the rear window defroster once, so that IHKA sends a new value and the menu refreshes.
+5. Go to **Climate → Parked-car heating / ventilation** – the remote start item should now be active.
+   Click it as usual and enable remote start.
+6. The "on" setting is stored in IHKA, so it survives a restart. The menu unlock itself lives only in RAM and is gone
+   after an iDrive restart — to change the setting again after a restart, repeat it (row 2).
 
-Realne uruchomienie silnika zależy jeszcze od IHKA, BDC i DME (zamknięte auto, paliwo, **akumulator**). Przy słabym
-lub oznaczonym jako zużyty akumulatorze rozruch może być odrzucony mimo włączonej funkcji — najpierw napraw akumulator.
+Actually starting the engine still depends on IHKA, BDC and DME (car locked, fuel, **battery**). With a weak battery,
+or one flagged as worn out, the start may be refused even with the function enabled — fix the battery first.
 
-## Bezpieczeństwo
+## Safety
 
-- Zmiana jest wpisywana **tylko do pamięci RAM tego procesu** (`mprotect` + zapis bajtu + unieważnienie cache
-  instrukcji, prywatna kopia kodu). **Plik na dysku nie jest ruszany**, a restart iDrive cofa zmianę. Działa też przy
-  `/` tylko do odczytu.
-- Wykonywana **tylko gdy 14 bajtów wokół miejsca zgadza się co do bajtu** z wersją EntryEvo ID5 2211 (sprawdzone na
-  tej jednostce). Inny firmware nie jest ruszany (wiersz pokaże „Inny firmware – nie ruszono”).
-- Odczyty stanu wywołują wyłącznie gettery `const` HMI, każdy sprawdzany po nazwie przez `dladdr`.
-- Plik-znacznik `ungrey.started` blokuje ponowienie, gdyby HMI padło w trakcie.
-- Ochrona przed pętlą restartów: 3 restarty HMI w ciągu 2 min od załadowania wyłączają aplikację (usuń
-  `/var/local/data/RemoteStart/app-guard` po sprawdzeniu logu). Wyłącznik: `touch /var/local/data/RemoteStart/app.disable`.
-- Log: `/var/local/data/RemoteStart/remote-start.log` (512 KB, rotowany); pusty plik `remote-start.log` na pendrivie
-  włącza log tam.
+- The change is written **only to the RAM of this process** (`mprotect` + byte write + instruction cache
+  invalidation, private copy of the code). **The file on disk is not touched**, and an iDrive restart reverts the
+  change. It also works with `/` mounted read-only.
+- It is applied **only if the 14 bytes around the location match byte-for-byte** the EntryEvo ID5 2211 version
+  (verified on that unit). Other firmware is left alone (the row shows "Different firmware - not patched").
+- State reads call only `const` HMI getters, each verified by name via `dladdr`.
+- A marker file `ungrey.started` prevents a retry in case the HMI crashed mid-way.
+- Restart-loop protection: 3 HMI restarts within 2 min of loading disable the app (remove
+  `/var/local/data/RemoteStart/app-guard` after checking the log). Kill switch: `touch /var/local/data/RemoteStart/app.disable`.
+- Log: `/var/local/data/RemoteStart/remote-start.log` (512 KB, rotated); an empty `remote-start.log` file on a USB stick
+  enables logging there.
 
-**To zmienia kod działającego HMI w pamięci.** Kontrola bajtów chroni przed trafieniem w złe miejsce, ale w razie
-problemu możliwy jest restart iDrive (plik na dysku i tak nie jest ruszony).
+**This modifies the code of the running HMI in memory.** The byte check guards against hitting the wrong location, but
+if something goes wrong an iDrive restart is possible (the file on disk is not touched either way).
 
-## Instalacja (EntryNav2)
+## Installation (EntryNav2)
 
-Paczka: `dist/remote-start-entrynav2.tar` (ok. 40 KB).
+Package: `dist/remote-start-entrynav2.tar` (approx. 40 KB).
 
 ```sh
 scp dist/remote-start-entrynav2.tar root@169.254.1.0:/tmp/
 ssh root@169.254.1.0
 ```
 
-Na jednostce:
+On the unit:
 
 ```sh
 cd /tmp && rm -rf rse && mkdir rse && tar -xf remote-start-entrynav2.tar -C rse && cd rse
@@ -87,11 +93,11 @@ mount -o remount,ro /
 reboot
 ```
 
-**`mount: / is busy` przy aktualizacji jest normalne** (HMI trzyma jeszcze otwartą starą bibliotekę). Pliki są już
-zapisane (`sync` + `md5sum -c` wyżej), więc wystarczy `reboot`. `rm -f` przed `cp` jest ważne — nie nadpisuj w miejscu
-biblioteki, z której HMI korzysta.
+**`mount: / is busy` during an update is normal** (the HMI still holds the old library open). The files are already
+written (`sync` + `md5sum -c` above), so a `reboot` is enough. The `rm -f` before `cp` matters — do not overwrite in
+place a library the HMI is using.
 
-Odinstalowanie:
+Uninstall:
 
 ```sh
 mount -o remount,rw /
@@ -102,20 +108,26 @@ rm -rf /var/local/data/RemoteStart
 reboot
 ```
 
-## Budowanie
+## Building
 
-- `python3 make_db.py`: XML, teksty, ikona, `src/enabler_ids.hpp` (bez Pillow).
-- `make check` (WSL, g++): testy cyklu życia i logiki na atrapie frameworka, dla obu wariantów.
-- EntryNav2: obraz Dockera `gauge-entrynav2-tc` (ten sam co GaugeApp/CdsScan), z PowerShella:
+- `python3 make_db.py`: XML, texts, icon, `src/enabler_ids.hpp` (no Pillow needed).
+- `make check` (WSL, g++): lifecycle and logic tests against a fake framework, for both variants.
+- EntryNav2: Docker image `gauge-entrynav2-tc` (the same as for GaugeApp/CdsScan), from PowerShell:
   `docker run --rm -v "${PWD}:/work" -w /work gauge-entrynav2-tc make entrynav2-dist`.
-- NBT Evo (niesprawdzone; odblokowanie dotyczy tylko EntryNav2): `build_nbt.bat`.
-- Biblioteki BMW w `lib/` nie są częścią projektu (`.gitignore`). Biblioteka wymaga tylko `GLIBC_2.4`; symbole HMI
-  (`hmiplugin`, `CDevCarClimate`, `CPxyClimate`) są rozwiązywane przez `dlsym` w czasie działania, więc ich brak nie
-  blokuje załadowania.
+- NBT Evo (untested; the unlock applies to EntryNav2 only): `build_nbt.bat`.
+- The BMW libraries in `lib/` are not part of the project (`.gitignore`). The library requires only `GLIBC_2.4`; HMI
+  symbols (`hmiplugin`, `CDevCarClimate`, `CPxyClimate`) are resolved via `dlsym` at runtime, so their absence does not
+  prevent loading.
 
-## Jak to znaleziono
+## How it was found
 
-Adres i bajty instrukcji wyszarzającej, ścieżka do obiektu klimatyzacji i mapowanie wariantów kodowania wyszły z
-analizy `HmiMain3D` i `libhmicoding.so` tej jednostki — opisane w historii narzędzia `../HU_Tools/CdsScan`.
+The address and bytes of the greying instruction, the path to the climate object and the coding-variant mapping came
+from analysing `HmiMain3D` and `libhmicoding.so` on this unit — documented in the history of the `../HU_Tools/CdsScan`
+tool.
 
-Licencja: PolyForm Noncommercial 1.0.0 (wzorce z NbtAad / entry-aad).
+## Disclaimer
+
+This project is not affiliated with, endorsed by or supported by BMW AG. All trademarks belong to their respective
+owners. You use this software entirely at your own risk.
+
+License: PolyForm Noncommercial 1.0.0 (patterns from NbtAad / entry-aad).
